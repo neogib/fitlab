@@ -1,60 +1,37 @@
-use std::{collections::HashMap, fs::File};
-mod models;
+use std::{error::Error, process};
 
-use fitparser::{FitDataRecord, profile::MesgNum};
+use ridelab::inspect;
 
-fn main() {
-    // println!(
-    //     "Parsing FIT files using Profile version: {}",
-    //     fitparser::profile::VERSION
-    // );
-    // let mut fp = File::open("data/Afternoon_Run.fit")?;
-    // for data in fitparser::from_reader(&mut fp)? {
-    //     println!("----------------------------------------");
-    //     println!("Message: {}", data.kind());
-    //     for field in data.fields() {
-    //         println!("{}: {} {}", field.name(), field.value(), field.units());
-    //     }
-    //     println!("----------------------------------------");
-    // }
+fn main() -> Result<(), Box<dyn Error>> {
+    let args: Vec<String> = std::env::args().collect();
 
-    // if let Some(data) = fitparser::from_reader(&mut fp)?.into_iter().next() {
-    //     for field in data.fields() {
-    //         println!("{}: {}", field.name(), field.value());
-    //     }
-    // }
-    let mut fp = File::open("data/Ride.fit").expect("Failed to open FIT file");
-    let records: Vec<FitDataRecord> =
-        fitparser::from_reader(&mut fp).expect("Failed to parse FIT file");
-    // message_counts(&records)
-    example_message_info(&records, MesgNum::Record);
-    example_message_info(&records, MesgNum::Session);
-    example_message_info(&records, MesgNum::Lap);
-}
+    let config = Config::build(&args).unwrap_or_else(|err| {
+        eprintln!("Problem parsing arguments: {}", err);
+        process::exit(1);
+    });
 
-fn message_counts(records: &[FitDataRecord]) {
-    let mut counts = HashMap::new();
-    for record in records {
-        *counts.entry(record.kind()).or_insert(0) += 1;
-    }
-    println!("FIT Messages:");
-    println!("----------------------------------------");
-    for (kind, count) in counts {
-        println!("{}: {}", kind, count);
-    }
-}
+    match config.command.as_str() {
+        "inspect" => inspect(config.file_path)?,
 
-fn example_message_info(records: &[FitDataRecord], message: MesgNum) {
-    for record in records {
-        if record.kind() == message {
-            println!("Message: {}", record.kind());
-            println!("----------------------------------------");
-            println!("Record: {:#?}", record);
-            // for field in record.fields() {
-            //     println!("{}: {} {}", field.name(), field.value(), field.units());
-            // }
-            println!("----------------------------------------");
-            break;
+        _ => {
+            println!("Unknown command: {}", config.command);
         }
+    }
+    Ok(())
+}
+
+struct Config {
+    command: String,
+    file_path: String,
+}
+
+impl Config {
+    fn build(args: &[String]) -> Result<Config, &'static str> {
+        if args.len() < 3 {
+            return Err("not enough arguments");
+        }
+        let command = args[1].clone();
+        let file_path = args[2].clone();
+        Ok(Config { command, file_path })
     }
 }

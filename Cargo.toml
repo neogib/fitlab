@@ -5,4 +5,5 @@ edition = "2024"
 
 [dependencies]
 chrono = "0.4.45"
-fitparser = "0.12.0"
+embedded-io-adapters = { version = "0.7.0", features = ["std"] }
+rustyfit = "0.11.1"

@@ -1,6 +1,7 @@
 use std::fmt;
 
 use chrono::{DateTime, Utc};
+use rustyfit::profile::{mesgdef, typedef};
 
 #[derive(Debug)]
 pub struct FileInfo {
@@ -24,6 +25,47 @@ impl FileInfo {
             device,
         }
     }
+
+    pub fn build(file_id: &mesgdef::FileId, file_path: &str) -> Result<Self, String> {
+        let name = file_path
+            .split('/')
+            .next_back()
+            .unwrap_or(file_path)
+            .to_string();
+
+        let file_type = file_id.r#type.to_string();
+
+        let time_created = file_id
+            .time_created
+            .unix_timestamp()
+            .and_then(DateTime::<Utc>::from_timestamp_secs)
+            .ok_or_else(|| "Missing or invalid required field: time_created".to_string())?;
+
+        let manufacturer = if file_id.manufacturer.0 == 0 || file_id.manufacturer.0 == u16::MAX {
+            None
+        } else {
+            Some(file_id.manufacturer.to_string())
+        };
+
+        let model = match (file_id.manufacturer, file_id.product) {
+            (typedef::Manufacturer::IGPSPORT, 301) => Some(("bsc300").to_string()),
+            _ => None,
+        };
+
+        let serial_number = if file_id.serial_number == 0 || file_id.serial_number == u32::MAX {
+            None
+        } else {
+            Some(file_id.serial_number.to_string())
+        };
+
+        let device = Device {
+            manufacturer,
+            model,
+            serial_number,
+        };
+
+        Ok(FileInfo::new(name, file_type, time_created, device))
+    }
 }
 
 impl fmt::Display for FileInfo {
@@ -35,8 +77,8 @@ impl fmt::Display for FileInfo {
         writeln!(
             f,
             "   device: {} {}",
-            self.device.manufacturer,
-            self.device.model.as_ref().unwrap_or(&String::new())
+            self.device.manufacturer.as_deref().unwrap_or("unknown"),
+            self.device.model.as_deref().unwrap_or("")
         )?;
         writeln!(f, "   time_created: {}", self.time_created)?;
         Ok(())
@@ -45,7 +87,7 @@ impl fmt::Display for FileInfo {
 
 #[derive(Debug)]
 pub struct Device {
-    pub manufacturer: String,
+    pub manufacturer: Option<String>,
     pub model: Option<String>,
-    pub serial_number: String,
+    pub serial_number: Option<String>,
 }
