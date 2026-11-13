@@ -2,12 +2,14 @@ use embedded_io_adapters::std::FromStd;
 use rustyfit::{
     Decoder,
     profile::{mesgdef, typedef},
-    proto::Value,
 };
 use std::{error::Error, fs::File, io::BufReader};
 
 pub mod models;
-use crate::models::file_info::FileInfo;
+use crate::models::{
+    activity::{Lap, Session},
+    file_info::FileInfo,
+};
 
 pub fn inspect(file_path: String) -> Result<(), Box<dyn Error>> {
     let f = File::open(&file_path)?;
@@ -20,27 +22,34 @@ pub fn inspect(file_path: String) -> Result<(), Box<dyn Error>> {
         return Ok(()); // reader is empty from the start, skip.
     };
 
-    println!("file_header's data_size: {}", fit.file_header.data_size);
-    println!("messages count: {}", fit.messages.len());
+    let mut file_info = None;
+    let mut session = None;
+    let mut laps = Vec::new();
+
     for mesg in &fit.messages {
         match mesg.num {
             typedef::MesgNum::FILE_ID => {
                 let file_id = mesgdef::FileId::from(mesg);
-                let file_info = FileInfo::build(&file_id, &file_path)?;
-                println!("{file_info}");
+                file_info = Some(FileInfo::build(&file_id, &file_path)?);
             }
-            // typedef::MesgNum::SESSION => {
-            //     // But it's more convenience to convert mesg into mesgdef's struct.
-            //     let ses = mesgdef::Session::from(mesg);
-            //     println!(
-            //         "session:\n start_time: {:?}\n sport: {}\n num_laps: {}",
-            //         ses.start_time.unix_timestamp(),
-            //         ses.sport,
-            //         ses.num_laps
-            //     );
-            // }
+            typedef::MesgNum::SESSION => {
+                session = Some(Session::build(&mesgdef::Session::from(mesg))?);
+            }
+            typedef::MesgNum::LAP => {
+                laps.push(Lap::build(&mesgdef::Lap::from(mesg))?);
+            }
             _ => {}
         }
+    }
+
+    let file_info = file_info.ok_or("FIT file does not contain a file_id message")?;
+    let session = session.ok_or("FIT file does not contain a session message")?;
+    println!("{file_info}\n{session}");
+    println!("Laps ({})", laps.len());
+    println!("────────────────────────────────────────");
+    println!("  #   time     distance   avg speed   avg HR   max HR   ascent");
+    for (number, lap) in laps.iter().enumerate() {
+        lap.print_row(number + 1);
     }
 
     Ok(())

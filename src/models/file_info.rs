@@ -27,9 +27,9 @@ impl FileInfo {
     }
 
     pub fn build(file_id: &mesgdef::FileId, file_path: &str) -> Result<Self, String> {
-        let name = file_path
-            .split('/')
-            .next_back()
+        let name = std::path::Path::new(file_path)
+            .file_name()
+            .and_then(|name| name.to_str())
             .unwrap_or(file_path)
             .to_string();
 
@@ -71,16 +71,20 @@ impl FileInfo {
 impl fmt::Display for FileInfo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(f, "File")?;
-        writeln!(f, "----------------------------------------")?;
-        writeln!(f, "   name: {}", self.name)?;
-        writeln!(f, "   type: {}", self.file_type)?;
+        writeln!(f, "────────────────────────────────────────")?;
+        writeln!(f, "  name            {}", self.name)?;
+        writeln!(f, "  type            {}", self.file_type)?;
         writeln!(
             f,
-            "   device: {} {}",
+            "  device          {} {}",
             self.device.manufacturer.as_deref().unwrap_or("unknown"),
             self.device.model.as_deref().unwrap_or("")
         )?;
-        writeln!(f, "   time_created: {}", self.time_created)?;
+        writeln!(
+            f,
+            "  created         {}",
+            self.time_created.format("%Y-%m-%d %H:%M:%S")
+        )?;
         Ok(())
     }
 }
