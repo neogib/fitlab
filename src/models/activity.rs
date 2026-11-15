@@ -189,22 +189,26 @@ impl Session {
     }
 }
 
-trait Invalid: PartialEq {
+trait Invalid: PartialEq + Sized {
     const INVALID: Self;
+
+    fn is_invalid(&self) -> bool {
+        *self == Self::INVALID
+    }
 }
 
-impl Invalid for u8 {
-    const INVALID: Self = u8::MAX;
+macro_rules! impl_invalid {
+    ($($t:ty),+) => {
+        $(impl Invalid for $t {
+            const INVALID: Self = <$t>::MAX;
+        })+
+    };
 }
-impl Invalid for u16 {
-    const INVALID: Self = u16::MAX;
-}
-impl Invalid for u32 {
-    const INVALID: Self = u32::MAX;
-}
+
+impl_invalid!(u8, u16, u32, i8, i16, i32);
 
 fn valid<T: Invalid>(value: T) -> Option<T> {
-    (value != T::INVALID).then_some(value)
+    (!value.is_invalid()).then_some(value)
 }
 
 fn position(latitude: i32, longitude: i32) -> Option<Position> {
