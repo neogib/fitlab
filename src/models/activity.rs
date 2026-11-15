@@ -5,6 +5,14 @@ use rustyfit::{
     semconv::to_degrees,
 };
 
+fn mps_to_kmh(v: f64) -> f64 {
+    v * 3.6
+}
+
+fn m_to_km(d: f64) -> f64 {
+    d / 1000.0
+}
+
 pub struct Activity {
     file: FileInfo,
     sessions: Vec<Session>,
@@ -87,8 +95,12 @@ impl Lap {
             min_heart_rate: valid(lap.min_heart_rate),
             ascent: total_value(lap.total_ascent, lap.total_fractional_ascent_scaled()),
             descent: total_value(lap.total_descent, lap.total_fractional_descent_scaled()),
-            avg_speed: lap.enhanced_avg_speed_scaled().map(|value| value * 3.6),
-            max_speed: lap.enhanced_max_speed_scaled().map(|value| value * 3.6),
+            avg_speed: lap
+                .enhanced_avg_speed_scaled()
+                .or_else(|| lap.avg_speed_scaled()),
+            max_speed: lap
+                .enhanced_max_speed_scaled()
+                .or_else(|| lap.max_speed_scaled()),
             calories: valid(lap.total_calories),
             start_position: position(lap.start_position_lat, lap.start_position_long),
         };
@@ -109,8 +121,8 @@ impl Lap {
                 .unwrap_or_else(|| "-".to_string()),
             self.summary
                 .avg_speed
-                .map(|value| format!("{value:.1} km/h"))
-                .unwrap_or_else(|| "-".to_string()),
+                .map(mps_to_kmh)
+                .map_or_else(|| "-".to_string(), |value| format!("{value:.1} km/h")),
             self.summary
                 .avg_heart_rate
                 .map(|value| value.to_string())
@@ -176,8 +188,12 @@ impl Session {
                 session.total_descent,
                 session.total_fractional_descent_scaled(),
             ),
-            avg_speed: session.enhanced_avg_speed_scaled().map(|value| value * 3.6),
-            max_speed: session.enhanced_max_speed_scaled().map(|value| value * 3.6),
+            avg_speed: session
+                .enhanced_avg_speed_scaled()
+                .or_else(|| session.avg_speed_scaled()),
+            max_speed: session
+                .enhanced_max_speed_scaled()
+                .or_else(|| session.max_speed_scaled()),
             calories: valid(session.total_calories),
             start_position: position(session.start_position_lat, session.start_position_long),
         };
@@ -274,10 +290,10 @@ impl std::fmt::Display for Session {
             writeln!(f, "  distance        {:.2} km", distance)?;
         }
         if let Some(avg_speed) = self.summary.avg_speed {
-            writeln!(f, "  avg speed       {:.1} km/h", avg_speed)?;
+            writeln!(f, "  avg speed       {:.1} km/h", mps_to_kmh(avg_speed))?;
         }
         if let Some(max_speed) = self.summary.max_speed {
-            writeln!(f, "  max speed       {:.1} km/h", max_speed)?;
+            writeln!(f, "  max speed       {:.1} km/h", mps_to_kmh(max_speed))?;
         }
         if let Some(avg_hr) = self.summary.avg_heart_rate {
             writeln!(f, "  avg HR          {avg_hr} bpm")?;
