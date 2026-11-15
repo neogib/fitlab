@@ -82,14 +82,14 @@ impl Lap {
                 .total_timer_time_scaled()
                 .map(|value| Duration::seconds(value.round() as i64)),
             distance: lap.total_distance_scaled().map(|value| value / 1000.0),
-            avg_heart_rate: valid_u8(lap.avg_heart_rate),
-            max_heart_rate: valid_u8(lap.max_heart_rate),
-            min_heart_rate: valid_u8(lap.min_heart_rate),
+            avg_heart_rate: valid(lap.avg_heart_rate),
+            max_heart_rate: valid(lap.max_heart_rate),
+            min_heart_rate: valid(lap.min_heart_rate),
             ascent: total_value(lap.total_ascent, lap.total_fractional_ascent_scaled()),
             descent: total_value(lap.total_descent, lap.total_fractional_descent_scaled()),
             avg_speed: lap.enhanced_avg_speed_scaled().map(|value| value * 3.6),
             max_speed: lap.enhanced_max_speed_scaled().map(|value| value * 3.6),
-            calories: valid_u16(lap.total_calories),
+            calories: valid(lap.total_calories),
             start_position: position(lap.start_position_lat, lap.start_position_long),
         };
         Ok(Self {
@@ -165,9 +165,9 @@ impl Session {
                 .total_timer_time_scaled()
                 .map(|value| Duration::seconds(value.round() as i64)),
             distance: session.total_distance_scaled().map(|value| value / 1000.0),
-            avg_heart_rate: valid_u8(session.avg_heart_rate),
-            max_heart_rate: valid_u8(session.max_heart_rate),
-            min_heart_rate: valid_u8(session.min_heart_rate),
+            avg_heart_rate: valid(session.avg_heart_rate),
+            max_heart_rate: valid(session.max_heart_rate),
+            min_heart_rate: valid(session.min_heart_rate),
             ascent: total_value(
                 session.total_ascent,
                 session.total_fractional_ascent_scaled(),
@@ -178,7 +178,7 @@ impl Session {
             ),
             avg_speed: session.enhanced_avg_speed_scaled().map(|value| value * 3.6),
             max_speed: session.enhanced_max_speed_scaled().map(|value| value * 3.6),
-            calories: valid_u16(session.total_calories),
+            calories: valid(session.total_calories),
             start_position: position(session.start_position_lat, session.start_position_long),
         };
 
@@ -189,12 +189,22 @@ impl Session {
     }
 }
 
-fn valid_u8(value: u8) -> Option<u8> {
-    (value != u8::MAX).then_some(value)
+trait Invalid: PartialEq {
+    const INVALID: Self;
 }
 
-fn valid_u16(value: u16) -> Option<u16> {
-    (value != u16::MAX).then_some(value)
+impl Invalid for u8 {
+    const INVALID: Self = u8::MAX;
+}
+impl Invalid for u16 {
+    const INVALID: Self = u16::MAX;
+}
+impl Invalid for u32 {
+    const INVALID: Self = u32::MAX;
+}
+
+fn valid<T: Invalid>(value: T) -> Option<T> {
+    (value != T::INVALID).then_some(value)
 }
 
 fn position(latitude: i32, longitude: i32) -> Option<Position> {
