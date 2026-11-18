@@ -1,3 +1,5 @@
+use thiserror::Error;
+
 use crate::util::valid;
 
 use super::file_info::FileInfo;
@@ -6,6 +8,12 @@ use rustyfit::{
     profile::{mesgdef, typedef},
     semconv::to_degrees,
 };
+
+#[derive(Error, Debug, PartialEq)]
+pub enum ActivityError {
+    #[error("missing or invalid required field: {0}")]
+    MissingField(&'static str),
+}
 
 fn mps_to_kmh(v: f64) -> f64 {
     v * 3.6

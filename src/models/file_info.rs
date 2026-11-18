@@ -2,8 +2,15 @@ use std::fmt;
 
 use chrono::{DateTime, Utc};
 use rustyfit::profile::{mesgdef, typedef};
+use thiserror::Error;
 
 use crate::util::valid;
+
+#[derive(Error, Debug, PartialEq)]
+pub enum FileInfoError {
+    #[error("missing or invalid required field: {0}")]
+    MissingField(&'static str),
+}
 
 #[derive(Debug)]
 pub struct FileInfo {
