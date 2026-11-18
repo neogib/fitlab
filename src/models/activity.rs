@@ -1,3 +1,5 @@
+use crate::util::valid;
+
 use super::file_info::FileInfo;
 use chrono::{DateTime, Duration, Utc};
 use rustyfit::{
@@ -203,28 +205,6 @@ impl Session {
             num_laps: Some(session.num_laps),
         })
     }
-}
-
-trait Invalid: PartialEq + Sized {
-    const INVALID: Self;
-
-    fn is_invalid(&self) -> bool {
-        *self == Self::INVALID
-    }
-}
-
-macro_rules! impl_invalid {
-    ($($t:ty),+) => {
-        $(impl Invalid for $t {
-            const INVALID: Self = <$t>::MAX;
-        })+
-    };
-}
-
-impl_invalid!(u8, u16, u32, i8, i16, i32);
-
-fn valid<T: Invalid>(value: T) -> Option<T> {
-    (!value.is_invalid()).then_some(value)
 }
 
 fn position(latitude: i32, longitude: i32) -> Option<Position> {

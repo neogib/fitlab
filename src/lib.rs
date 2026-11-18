@@ -6,6 +6,7 @@ use rustyfit::{
 use std::{error::Error, fs::File, io::BufReader};
 
 pub mod models;
+mod util;
 use crate::models::{
     activity::{Lap, Session},
     file_info::FileInfo,

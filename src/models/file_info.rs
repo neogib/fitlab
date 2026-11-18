@@ -3,6 +3,8 @@ use std::fmt;
 use chrono::{DateTime, Utc};
 use rustyfit::profile::{mesgdef, typedef};
 
+use crate::util::valid;
+
 #[derive(Debug)]
 pub struct FileInfo {
     name: String,
@@ -77,22 +79,18 @@ pub struct Device {
 
 impl From<&mesgdef::FileId> for Device {
     fn from(file_id: &mesgdef::FileId) -> Self {
-        let manufacturer = if file_id.manufacturer.0 == 0 || file_id.manufacturer.0 == u16::MAX {
-            None
-        } else {
-            Some(file_id.manufacturer.to_string())
-        };
+        let manufacturer = valid(file_id.manufacturer.0)
+            .filter(|&v| v != 0)
+            .map(|_| file_id.manufacturer.to_string());
 
         let model = match (file_id.manufacturer, file_id.product) {
             (typedef::Manufacturer::IGPSPORT, 301) => Some("bsc300".to_string()),
             _ => None,
         };
 
-        let serial_number = if file_id.serial_number == 0 || file_id.serial_number == u32::MAX {
-            None
-        } else {
-            Some(file_id.serial_number.to_string())
-        };
+        let serial_number = valid(file_id.serial_number)
+            .filter(|&v| v != 0)
+            .map(|v| v.to_string());
 
         Device {
             manufacturer,
