@@ -1,6 +1,6 @@
 use std::{error::Error, process};
 
-use ridelab::inspect;
+use fitlab::inspect;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().collect();
