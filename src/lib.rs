@@ -34,10 +34,10 @@ pub fn inspect(file_path: String) -> Result<(), Box<dyn Error>> {
                 file_info = Some(FileInfo::build(&file_id, &file_path)?);
             }
             typedef::MesgNum::SESSION => {
-                session = Some(Session::build(&mesgdef::Session::from(mesg))?);
+                session = Some(Session::try_from(&mesgdef::Session::from(mesg))?);
             }
             typedef::MesgNum::LAP => {
-                laps.push(Lap::build(&mesgdef::Lap::from(mesg))?);
+                laps.push(Lap::try_from(&mesgdef::Lap::from(mesg))?);
             }
             _ => {}
         }

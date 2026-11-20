@@ -36,16 +36,8 @@ struct Position {
     longitude: f64,
 }
 
-enum Sport {
-    Running,
-    Cycling,
-    Swimming,
-    Walking,
-    Other(String),
-}
-
 struct Summary {
-    sport: Sport,
+    sport: typedef::Sport,
     start_time: DateTime<Utc>,
 
     elapsed_time: Duration,
@@ -68,59 +60,80 @@ struct Summary {
     start_position: Option<Position>,
 }
 
+macro_rules! impl_summary_try_from {
+    ($($t:ty),+) => {
+        $(
+            impl TryFrom<&$t> for Summary {
+                type Error = ActivityError;
+
+                fn try_from(source: &$t) -> Result<Self, Self::Error> {
+                    let start_time = source
+                        .start_time
+                        .unix_timestamp()
+                        .and_then(DateTime::<Utc>::from_timestamp_secs)
+                        .ok_or(ActivityError::MissingField("start_time"))?;
+
+                    let elapsed_time = Duration::seconds(
+                        source
+                            .total_elapsed_time_scaled()
+                            .ok_or(ActivityError::MissingField("total_elapsed_time"))?
+                            .round() as i64,
+                    );
+
+                    Ok(Summary {
+                        sport: source.sport,
+                        start_time,
+                        elapsed_time,
+                        timer_time: source
+                            .total_timer_time_scaled()
+                            .map(|value| Duration::seconds(value.round() as i64)),
+                        distance: source.total_distance_scaled().map(m_to_km),
+                        avg_heart_rate: valid(source.avg_heart_rate),
+                        max_heart_rate: valid(source.max_heart_rate),
+                        min_heart_rate: valid(source.min_heart_rate),
+                        ascent: total_value(
+                            source.total_ascent,
+                            source.total_fractional_ascent_scaled(),
+                        ),
+                        descent: total_value(
+                            source.total_descent,
+                            source.total_fractional_descent_scaled(),
+                        ),
+                        avg_speed: source
+                            .enhanced_avg_speed_scaled()
+                            .or_else(|| source.avg_speed_scaled()),
+                        max_speed: source
+                            .enhanced_max_speed_scaled()
+                            .or_else(|| source.max_speed_scaled()),
+                        calories: valid(source.total_calories),
+                        start_position: position(source.start_position_lat, source.start_position_long),
+                    })
+                }
+            }
+        )+
+    };
+}
+
+impl_summary_try_from!(mesgdef::Session, mesgdef::Lap);
+
 pub struct Lap {
     summary: Summary,
     end_position: Option<Position>,
     trigger: Option<String>,
 }
 
-impl Lap {
-    pub fn build(lap: &mesgdef::Lap) -> Result<Self, Box<dyn std::error::Error>> {
-        let sport = match lap.sport {
-            typedef::Sport::RUNNING => Sport::Running,
-            typedef::Sport::CYCLING => Sport::Cycling,
-            typedef::Sport::SWIMMING => Sport::Swimming,
-            typedef::Sport::WALKING => Sport::Walking,
-            _ => Sport::Other(format!("{:?}", lap.sport)),
-        };
-        let start_time = lap
-            .start_time
-            .unix_timestamp()
-            .and_then(DateTime::<Utc>::from_timestamp_secs)
-            .ok_or("missing or invalid lap start_time")?;
-        let summary = Summary {
-            sport,
-            start_time,
-            elapsed_time: Duration::seconds(
-                lap.total_elapsed_time_scaled()
-                    .ok_or("missing or invalid lap elapsed time")?
-                    .round() as i64,
-            ),
-            timer_time: lap
-                .total_timer_time_scaled()
-                .map(|value| Duration::seconds(value.round() as i64)),
-            distance: lap.total_distance_scaled().map(|value| value / 1000.0),
-            avg_heart_rate: valid(lap.avg_heart_rate),
-            max_heart_rate: valid(lap.max_heart_rate),
-            min_heart_rate: valid(lap.min_heart_rate),
-            ascent: total_value(lap.total_ascent, lap.total_fractional_ascent_scaled()),
-            descent: total_value(lap.total_descent, lap.total_fractional_descent_scaled()),
-            avg_speed: lap
-                .enhanced_avg_speed_scaled()
-                .or_else(|| lap.avg_speed_scaled()),
-            max_speed: lap
-                .enhanced_max_speed_scaled()
-                .or_else(|| lap.max_speed_scaled()),
-            calories: valid(lap.total_calories),
-            start_position: position(lap.start_position_lat, lap.start_position_long),
-        };
-        Ok(Self {
-            summary,
+impl TryFrom<&mesgdef::Lap> for Lap {
+    type Error = ActivityError;
+
+    fn try_from(lap: &mesgdef::Lap) -> Result<Self, Self::Error> {
+        Ok(Lap {
+            summary: Summary::try_from(lap)?,
             end_position: position(lap.end_position_lat, lap.end_position_long),
             trigger: None,
         })
     }
-
+}
+impl Lap {
     pub fn print_row(&self, number: usize) {
         println!(
             "  {number:<3} {:<8} {:<10} {:<11} {:<8} {:<8} {}",
@@ -154,63 +167,13 @@ pub struct Session {
     num_laps: Option<u16>,
 }
 
-impl Session {
-    fn new(summary: Summary, num_laps: Option<u16>) -> Self {
-        Session { summary, num_laps }
-    }
+impl TryFrom<&mesgdef::Session> for Session {
+    type Error = ActivityError;
 
-    pub fn build(session: &mesgdef::Session) -> Result<Self, Box<dyn std::error::Error>> {
-        let sport = match session.sport {
-            typedef::Sport::RUNNING => Sport::Running,
-            typedef::Sport::CYCLING => Sport::Cycling,
-            typedef::Sport::SWIMMING => Sport::Swimming,
-            typedef::Sport::WALKING => Sport::Walking,
-            _ => Sport::Other(format!("{:?}", session.sport)),
-        };
-
-        let start_time = session
-            .start_time
-            .unix_timestamp()
-            .and_then(DateTime::<Utc>::from_timestamp_secs)
-            .ok_or_else(|| "Missing or invalid required field: start_time".to_string())?;
-
-        let summary = Summary {
-            sport,
-            start_time,
-            elapsed_time: Duration::seconds(
-                session
-                    .total_elapsed_time_scaled()
-                    .ok_or("missing or invalid session elapsed time")?
-                    .round() as i64,
-            ),
-            timer_time: session
-                .total_timer_time_scaled()
-                .map(|value| Duration::seconds(value.round() as i64)),
-            distance: session.total_distance_scaled().map(|value| value / 1000.0),
-            avg_heart_rate: valid(session.avg_heart_rate),
-            max_heart_rate: valid(session.max_heart_rate),
-            min_heart_rate: valid(session.min_heart_rate),
-            ascent: total_value(
-                session.total_ascent,
-                session.total_fractional_ascent_scaled(),
-            ),
-            descent: total_value(
-                session.total_descent,
-                session.total_fractional_descent_scaled(),
-            ),
-            avg_speed: session
-                .enhanced_avg_speed_scaled()
-                .or_else(|| session.avg_speed_scaled()),
-            max_speed: session
-                .enhanced_max_speed_scaled()
-                .or_else(|| session.max_speed_scaled()),
-            calories: valid(session.total_calories),
-            start_position: position(session.start_position_lat, session.start_position_long),
-        };
-
+    fn try_from(session: &mesgdef::Session) -> Result<Self, Self::Error> {
         Ok(Session {
-            summary,
-            num_laps: Some(session.num_laps),
+            summary: Summary::try_from(session)?,
+            num_laps: valid(session.num_laps),
         })
     }
 }
@@ -250,17 +213,7 @@ impl std::fmt::Display for Session {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         writeln!(f, "Session")?;
         writeln!(f, "────────────────────────────────────────")?;
-        writeln!(
-            f,
-            "  sport           {}",
-            match &self.summary.sport {
-                Sport::Running => "running",
-                Sport::Cycling => "cycling",
-                Sport::Swimming => "swimming",
-                Sport::Walking => "walking",
-                Sport::Other(value) => value.as_str(),
-            }
-        )?;
+        writeln!(f, "  sport           {}", self.summary.sport)?;
         writeln!(
             f,
             "  start           {}",
