@@ -1,26 +1,40 @@
-use thiserror::Error;
+use std::{
+    fmt::{self, Display},
+    io,
+    path::Path,
+};
 
-use crate::util::valid;
-
-use super::file_info::FileInfo;
 use chrono::{DateTime, Duration, Utc};
+use embedded_io_adapters::std::FromStd;
 use rustyfit::{
+    Decoder,
     profile::{mesgdef, typedef},
     semconv::to_degrees,
 };
+use std::{fs::File, io::BufReader};
+use thiserror::Error;
 
-#[derive(Error, Debug, PartialEq)]
+use crate::{
+    models::file_info::{FileInfo, FileInfoError},
+    util::valid,
+};
+
+#[derive(Error, Debug)]
 pub enum ActivityError {
     #[error("missing or invalid required field: {0}")]
     MissingField(&'static str),
-}
 
-fn mps_to_kmh(v: f64) -> f64 {
-    v * 3.6
-}
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
 
-fn m_to_km(d: f64) -> f64 {
-    d / 1000.0
+    #[error("FIT decoding error: {0}")]
+    FitDecoding(#[from] rustyfit::DecoderError<io::Error>),
+
+    #[error("Empty FIT file")]
+    EmptyFitFile,
+
+    #[error("file info error: {0}")]
+    FileInfo(#[from] FileInfoError),
 }
 
 pub struct Activity {
@@ -30,13 +44,151 @@ pub struct Activity {
     samples: Vec<Sample>,
 }
 
-#[derive(Debug, Clone, Copy)]
-struct Position {
-    latitude: f64,
-    longitude: f64,
+impl Activity {
+    pub fn from_file<P: AsRef<Path>>(file_path: P) -> Result<Self, ActivityError> {
+        let path = file_path.as_ref();
+        let f = File::open(path)?;
+        let br = BufReader::new(f);
+        let mut reader = FromStd::new(br);
+
+        let mut dec = Decoder::new();
+
+        let Some(fit) = dec.decode(&mut reader)? else {
+            return Err(ActivityError::EmptyFitFile);
+        };
+
+        let mut file_info = None;
+        let mut sessions = Vec::new();
+        let mut laps = Vec::new();
+
+        for mesg in &fit.messages {
+            match mesg.num {
+                typedef::MesgNum::FILE_ID => {
+                    let file_id = mesgdef::FileId::from(mesg);
+                    file_info = Some(FileInfo::build(&file_id, path)?);
+                }
+                typedef::MesgNum::SESSION => {
+                    sessions.push(Session::try_from(&mesgdef::Session::from(mesg))?);
+                }
+                typedef::MesgNum::LAP => {
+                    laps.push(Lap::try_from(&mesgdef::Lap::from(mesg))?);
+                }
+                _ => {}
+            }
+        }
+
+        let file_info = file_info.ok_or(ActivityError::MissingField("file_id"))?;
+
+        Ok(Activity {
+            file: file_info,
+            sessions,
+            laps,
+            samples: Vec::new(),
+        })
+    }
 }
 
-struct Summary {
+impl fmt::Display for Activity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(f, "{}", self.file)?;
+        for session in &self.sessions {
+            writeln!(f, "{}", session)?;
+        }
+        print_laps_table(&self.laps);
+        Ok(())
+    }
+}
+
+pub struct Session {
+    summary: Summary,
+    num_laps: Option<u16>,
+}
+
+impl TryFrom<&mesgdef::Session> for Session {
+    type Error = ActivityError;
+
+    fn try_from(session: &mesgdef::Session) -> Result<Self, Self::Error> {
+        Ok(Session {
+            summary: Summary::try_from(session)?,
+            num_laps: valid(session.num_laps),
+        })
+    }
+}
+
+impl Display for Session {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        writeln!(f, "Session")?;
+        writeln!(f, "────────────────────────────────────────")?;
+        writeln!(f, "  sport           {}", self.summary.sport)?;
+        writeln!(
+            f,
+            "  start           {}",
+            self.summary.start_time.format("%Y-%m-%d %H:%M:%S")
+        )?;
+        writeln!(
+            f,
+            "  elapsed time    {}",
+            format_duration(self.summary.elapsed_time)
+        )?;
+        if let Some(timer_time) = self.summary.timer_time {
+            writeln!(f, "  timer time      {}", format_duration(timer_time))?;
+        }
+        if let Some(distance) = self.summary.distance {
+            writeln!(f, "  distance        {:.2} km", distance)?;
+        }
+        if let Some(avg_speed) = self.summary.avg_speed {
+            writeln!(f, "  avg speed       {:.1} km/h", mps_to_kmh(avg_speed))?;
+        }
+        if let Some(max_speed) = self.summary.max_speed {
+            writeln!(f, "  max speed       {:.1} km/h", mps_to_kmh(max_speed))?;
+        }
+        if let Some(avg_hr) = self.summary.avg_heart_rate {
+            writeln!(f, "  avg HR          {avg_hr} bpm")?;
+        }
+        if let Some(max_hr) = self.summary.max_heart_rate {
+            writeln!(f, "  max HR          {max_hr} bpm")?;
+        }
+        if let Some(ascent) = self.summary.ascent {
+            writeln!(f, "  ascent          {:.0} m", ascent)?;
+        }
+        if let Some(descent) = self.summary.descent {
+            writeln!(f, "  descent         {:.0} m", descent)?;
+        }
+        Ok(())
+    }
+}
+
+pub struct Lap {
+    summary: Summary,
+    end_position: Option<Position>,
+    trigger: Option<String>,
+}
+
+impl TryFrom<&mesgdef::Lap> for Lap {
+    type Error = ActivityError;
+
+    fn try_from(lap: &mesgdef::Lap) -> Result<Self, Self::Error> {
+        Ok(Lap {
+            summary: Summary::try_from(lap)?,
+            end_position: position(lap.end_position_lat, lap.end_position_long),
+            trigger: None,
+        })
+    }
+}
+
+pub struct Sample {
+    timestamp: DateTime<Utc>,
+
+    position: Option<Position>,
+    distance: Option<f64>,
+
+    heart_rate: Option<u8>,
+    speed: Option<f64>,
+    altitude: Option<f64>,
+    temperature: Option<i8>,
+}
+
+pub struct Summary {
     sport: typedef::Sport,
     start_time: DateTime<Utc>,
 
@@ -116,66 +268,10 @@ macro_rules! impl_summary_try_from {
 
 impl_summary_try_from!(mesgdef::Session, mesgdef::Lap);
 
-pub struct Lap {
-    summary: Summary,
-    end_position: Option<Position>,
-    trigger: Option<String>,
-}
-
-impl TryFrom<&mesgdef::Lap> for Lap {
-    type Error = ActivityError;
-
-    fn try_from(lap: &mesgdef::Lap) -> Result<Self, Self::Error> {
-        Ok(Lap {
-            summary: Summary::try_from(lap)?,
-            end_position: position(lap.end_position_lat, lap.end_position_long),
-            trigger: None,
-        })
-    }
-}
-impl Lap {
-    pub fn print_row(&self, number: usize) {
-        println!(
-            "  {number:<3} {:<8} {:<10} {:<11} {:<8} {:<8} {}",
-            format_lap_duration(self.summary.elapsed_time),
-            self.summary
-                .distance
-                .map(|value| format!("{value:.2} km"))
-                .unwrap_or_else(|| "-".to_string()),
-            self.summary
-                .avg_speed
-                .map(mps_to_kmh)
-                .map_or_else(|| "-".to_string(), |value| format!("{value:.1} km/h")),
-            self.summary
-                .avg_heart_rate
-                .map(|value| value.to_string())
-                .unwrap_or_else(|| "-".to_string()),
-            self.summary
-                .max_heart_rate
-                .map(|value| value.to_string())
-                .unwrap_or_else(|| "-".to_string()),
-            self.summary
-                .ascent
-                .map(|value| format!("{value:.0} m"))
-                .unwrap_or_else(|| "-".to_string()),
-        );
-    }
-}
-
-pub struct Session {
-    summary: Summary,
-    num_laps: Option<u16>,
-}
-
-impl TryFrom<&mesgdef::Session> for Session {
-    type Error = ActivityError;
-
-    fn try_from(session: &mesgdef::Session) -> Result<Self, Self::Error> {
-        Ok(Session {
-            summary: Summary::try_from(session)?,
-            num_laps: valid(session.num_laps),
-        })
-    }
+#[derive(Debug, Clone, Copy)]
+pub struct Position {
+    latitude: f64,
+    longitude: f64,
 }
 
 fn position(latitude: i32, longitude: i32) -> Option<Position> {
@@ -209,57 +305,50 @@ fn format_lap_duration(duration: Duration) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
-impl std::fmt::Display for Session {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "Session")?;
-        writeln!(f, "────────────────────────────────────────")?;
-        writeln!(f, "  sport           {}", self.summary.sport)?;
-        writeln!(
-            f,
-            "  start           {}",
-            self.summary.start_time.format("%Y-%m-%d %H:%M:%S")
-        )?;
-        writeln!(
-            f,
-            "  elapsed time    {}",
-            format_duration(self.summary.elapsed_time)
-        )?;
-        if let Some(timer_time) = self.summary.timer_time {
-            writeln!(f, "  timer time      {}", format_duration(timer_time))?;
-        }
-        if let Some(distance) = self.summary.distance {
-            writeln!(f, "  distance        {:.2} km", distance)?;
-        }
-        if let Some(avg_speed) = self.summary.avg_speed {
-            writeln!(f, "  avg speed       {:.1} km/h", mps_to_kmh(avg_speed))?;
-        }
-        if let Some(max_speed) = self.summary.max_speed {
-            writeln!(f, "  max speed       {:.1} km/h", mps_to_kmh(max_speed))?;
-        }
-        if let Some(avg_hr) = self.summary.avg_heart_rate {
-            writeln!(f, "  avg HR          {avg_hr} bpm")?;
-        }
-        if let Some(max_hr) = self.summary.max_heart_rate {
-            writeln!(f, "  max HR          {max_hr} bpm")?;
-        }
-        if let Some(ascent) = self.summary.ascent {
-            writeln!(f, "  ascent          {:.0} m", ascent)?;
-        }
-        if let Some(descent) = self.summary.descent {
-            writeln!(f, "  descent         {:.0} m", descent)?;
-        }
-        Ok(())
-    }
+fn mps_to_kmh(v: f64) -> f64 {
+    v * 3.6
 }
 
-struct Sample {
-    timestamp: DateTime<Utc>,
+fn m_to_km(d: f64) -> f64 {
+    d / 1000.0
+}
 
-    position: Option<Position>,
-    distance: Option<f64>,
+fn print_laps_table(laps: &[Lap]) {
+    if laps.is_empty() {
+        return;
+    }
 
-    heart_rate: Option<u8>,
-    speed: Option<f64>,
-    altitude: Option<f64>,
-    temperature: Option<i8>,
+    println!("\nLaps ({})", laps.len());
+    println!("──────────────────────────────────────────────────────────────────");
+    println!(
+        "  {:<3} {:>8} {:>10} {:>11} {:>8} {:>8} {:>8}",
+        "#", "time", "distance", "avg speed", "avg HR", "max HR", "ascent"
+    );
+    println!("──────────────────────────────────────────────────────────────────");
+
+    for (i, lap) in laps.iter().enumerate() {
+        let summary = &lap.summary;
+        let dur = format_lap_duration(summary.elapsed_time);
+        let dist = summary
+            .distance
+            .map_or("-".into(), |v| format!("{v:.2} km"));
+        let spd = summary
+            .avg_speed
+            .map(mps_to_kmh)
+            .map_or("-".into(), |v| format!("{v:.1} km/h"));
+        let avg_hr = summary.avg_heart_rate.map_or("-".into(), |v| v.to_string());
+        let max_hr = summary.max_heart_rate.map_or("-".into(), |v| v.to_string());
+        let ascent = summary.ascent.map_or("-".into(), |v| format!("{v:.0} m"));
+
+        println!(
+            "  {:<3} {:>8} {:>10} {:>11} {:>8} {:>8} {:>8}",
+            i + 1,
+            dur,
+            dist,
+            spd,
+            avg_hr,
+            max_hr,
+            ascent
+        );
+    }
 }

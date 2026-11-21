@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{fmt, path::Path};
 
 use chrono::{DateTime, Utc};
 use rustyfit::profile::{mesgdef, typedef};
@@ -35,20 +35,19 @@ impl FileInfo {
         }
     }
 
-    pub fn build(file_id: &mesgdef::FileId, file_path: &str) -> Result<Self, String> {
-        let name = std::path::Path::new(file_path)
+    pub fn build(file_id: &mesgdef::FileId, file_path: &Path) -> Result<Self, FileInfoError> {
+        let name = file_path
             .file_name()
             .and_then(|name| name.to_str())
-            .unwrap_or(file_path)
+            .unwrap_or_else(|| file_path.to_str().unwrap_or("unknown"))
             .to_string();
-
         let file_type = file_id.r#type.to_string();
 
         let time_created = file_id
             .time_created
             .unix_timestamp()
             .and_then(DateTime::<Utc>::from_timestamp_secs)
-            .ok_or_else(|| "Missing or invalid required field: time_created".to_string())?;
+            .ok_or(FileInfoError::MissingField("time_created"))?;
 
         let device = Device::from(file_id);
 
