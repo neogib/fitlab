@@ -94,8 +94,12 @@ impl Activity {
             file: file_info,
             sessions,
             laps,
-            records: Vec::new(),
+            records,
         })
+    }
+
+    pub fn records(&self) -> &[Record] {
+        &self.records
     }
 }
 
@@ -199,6 +203,8 @@ pub struct Record {
     heart_rate: Option<u8>,
     speed: Option<f64>,
     altitude: Option<f64>,
+    cadence: Option<u8>,
+    power: Option<u16>,
     temperature: Option<i8>,
 }
 
@@ -227,6 +233,14 @@ impl Record {
         self.altitude
     }
 
+    pub fn cadence(&self) -> Option<u8> {
+        self.cadence
+    }
+
+    pub fn power(&self) -> Option<u16> {
+        self.power
+    }
+
     pub fn temperature(&self) -> Option<i8> {
         self.temperature
     }
@@ -247,6 +261,8 @@ impl TryFrom<&mesgdef::Record> for Record {
             altitude: session
                 .enhanced_altitude_scaled()
                 .or_else(|| session.altitude_scaled()),
+            cadence: valid(session.cadence),
+            power: valid(session.power),
             temperature: valid(session.temperature),
         })
     }
@@ -269,6 +285,12 @@ impl Display for Record {
         }
         if let Some(alt) = self.altitude {
             write!(f, " | alt: {alt:.1} m")?;
+        }
+        if let Some(cadence) = self.cadence {
+            write!(f, " | cadence: {cadence} rpm")?;
+        }
+        if let Some(power) = self.power {
+            write!(f, " | power: {power} W")?;
         }
         if let Some(temp) = self.temperature {
             write!(f, " | temp: {temp}°C")?;
