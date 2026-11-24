@@ -4,7 +4,7 @@ use std::{
     path::Path,
 };
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Local, Utc};
 use rustyfit::profile::{
     mesgdef,
     typedef::{self, MesgNum},
@@ -83,7 +83,9 @@ impl fmt::Display for FileInfo {
         writeln!(
             f,
             "  created         {}",
-            self.time_created.format("%Y-%m-%d %H:%M:%S")
+            self.time_created
+                .with_timezone(&Local)
+                .format("%Y-%m-%d %H:%M:%S")
         )?;
 
         if !self.message_counts.is_empty() {

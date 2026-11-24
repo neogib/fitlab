@@ -134,7 +134,10 @@ impl Display for Session {
         writeln!(
             f,
             "  start           {}",
-            self.summary.start_time.format("%Y-%m-%d %H:%M:%S")
+            self.summary
+                .start_time
+                .with_timezone(&Local)
+                .format("%Y-%m-%d %H:%M:%S")
         )?;
         writeln!(
             f,
@@ -145,7 +148,7 @@ impl Display for Session {
             writeln!(f, "  timer time      {}", format_duration(timer_time))?;
         }
         if let Some(distance) = self.summary.distance {
-            writeln!(f, "  distance        {:.2} km", distance)?;
+            writeln!(f, "  distance        {:.2} km", m_to_km(distance))?;
         }
         if let Some(avg_speed) = self.summary.avg_speed {
             writeln!(f, "  avg speed       {:.1} km/h", mps_to_kmh(avg_speed))?;
@@ -204,8 +207,7 @@ impl TryFrom<&mesgdef::Record> for Sample {
 
     fn try_from(session: &mesgdef::Record) -> Result<Self, Self::Error> {
         Ok(Sample {
-            timestamp: fit_to_utc(session.timestamp)
-                .ok_or(ActivityError::MissingField("timestamp"))?,
+            timestamp: fit_to_utc(session.timestamp)?,
             position: position(session.position_lat, session.position_long),
             distance: session.distance_scaled(),
             heart_rate: valid(session.heart_rate),
@@ -276,12 +278,7 @@ macro_rules! impl_summary_try_from {
                 type Error = ActivityError;
 
                 fn try_from(source: &$t) -> Result<Self, Self::Error> {
-                    let start_time = source
-                        .start_time
-                        .unix_timestamp()
-                        .and_then(DateTime::<Utc>::from_timestamp_secs)
-                        .ok_or(ActivityError::MissingField("start_time"))?;
-
+                    let start_time = fit_to_utc(source.start_time)?;
                     let elapsed_time = Duration::seconds(
                         source
                             .total_elapsed_time_scaled()
@@ -296,7 +293,7 @@ macro_rules! impl_summary_try_from {
                         timer_time: source
                             .total_timer_time_scaled()
                             .map(|value| Duration::seconds(value.round() as i64)),
-                        distance: source.total_distance_scaled().map(m_to_km),
+                        distance: source.total_distance_scaled(),
                         avg_heart_rate: valid(source.avg_heart_rate),
                         max_heart_rate: valid(source.max_heart_rate),
                         min_heart_rate: valid(source.min_heart_rate),
@@ -376,8 +373,10 @@ fn m_to_km(d: f64) -> f64 {
     d / 1000.0
 }
 
-fn fit_to_utc(ts: typedef::DateTime) -> Option<DateTime<Utc>> {
-    ts.unix_timestamp().and_then(DateTime::from_timestamp_secs)
+fn fit_to_utc(ts: typedef::DateTime) -> Result<DateTime<Utc>, ActivityError> {
+    ts.unix_timestamp()
+        .and_then(DateTime::from_timestamp_secs)
+        .ok_or(ActivityError::MissingField("timestamp"))
 }
 
 fn print_laps_table(laps: &[Lap]) {
@@ -398,7 +397,7 @@ fn print_laps_table(laps: &[Lap]) {
         let dur = format_lap_duration(summary.elapsed_time);
         let dist = summary
             .distance
-            .map_or("-".into(), |v| format!("{v:.2} km"));
+            .map_or("-".into(), |v| format!("{:.2} km", m_to_km(v)));
         let spd = summary
             .avg_speed
             .map(mps_to_kmh)
