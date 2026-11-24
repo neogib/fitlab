@@ -45,7 +45,7 @@ pub struct Activity {
     file: FileInfo,
     sessions: Vec<Session>,
     laps: Vec<Lap>,
-    samples: Vec<Sample>,
+    records: Vec<Record>,
 }
 
 impl Activity {
@@ -64,7 +64,7 @@ impl Activity {
         let mut file_info = None;
         let mut sessions = Vec::new();
         let mut laps = Vec::new();
-        let mut samples = Vec::new();
+        let mut records = Vec::new();
         let mut message_counts: BTreeMap<u16, usize> = BTreeMap::new();
 
         for mesg in &fit.messages {
@@ -81,7 +81,7 @@ impl Activity {
                     laps.push(Lap::try_from(&mesgdef::Lap::from(mesg))?);
                 }
                 typedef::MesgNum::RECORD => {
-                    samples.push(Sample::try_from(&mesgdef::Record::from(mesg))?);
+                    records.push(Record::try_from(&mesgdef::Record::from(mesg))?);
                 }
                 _ => {}
             }
@@ -94,7 +94,7 @@ impl Activity {
             file: file_info,
             sessions,
             laps,
-            samples: Vec::new(),
+            records: Vec::new(),
         })
     }
 }
@@ -190,7 +190,7 @@ impl TryFrom<&mesgdef::Lap> for Lap {
     }
 }
 
-pub struct Sample {
+pub struct Record {
     timestamp: DateTime<Utc>,
 
     position: Option<Position>,
@@ -202,11 +202,41 @@ pub struct Sample {
     temperature: Option<i8>,
 }
 
-impl TryFrom<&mesgdef::Record> for Sample {
+impl Record {
+    pub fn timestamp(&self) -> DateTime<Utc> {
+        self.timestamp
+    }
+
+    pub fn position(&self) -> Option<Position> {
+        self.position
+    }
+
+    pub fn distance(&self) -> Option<f64> {
+        self.distance
+    }
+
+    pub fn heart_rate(&self) -> Option<u8> {
+        self.heart_rate
+    }
+
+    pub fn speed(&self) -> Option<f64> {
+        self.speed
+    }
+
+    pub fn altitude(&self) -> Option<f64> {
+        self.altitude
+    }
+
+    pub fn temperature(&self) -> Option<i8> {
+        self.temperature
+    }
+}
+
+impl TryFrom<&mesgdef::Record> for Record {
     type Error = ActivityError;
 
     fn try_from(session: &mesgdef::Record) -> Result<Self, Self::Error> {
-        Ok(Sample {
+        Ok(Record {
             timestamp: fit_to_utc(session.timestamp)?,
             position: position(session.position_lat, session.position_long),
             distance: session.distance_scaled(),
@@ -222,7 +252,7 @@ impl TryFrom<&mesgdef::Record> for Sample {
     }
 }
 
-impl Display for Sample {
+impl Display for Record {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.timestamp.format("%Y-%m-%d %H:%M:%S"))?;
         if let Some(pos) = self.position {
