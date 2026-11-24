@@ -1,7 +1,14 @@
-use std::{fmt, path::Path};
+use std::{
+    collections::{BTreeMap, HashMap},
+    fmt,
+    path::Path,
+};
 
 use chrono::{DateTime, Utc};
-use rustyfit::profile::{mesgdef, typedef};
+use rustyfit::profile::{
+    mesgdef,
+    typedef::{self, MesgNum},
+};
 use thiserror::Error;
 
 use crate::util::valid;
@@ -18,6 +25,7 @@ pub struct FileInfo {
     file_type: String,
     time_created: DateTime<Utc>,
     device: Device,
+    message_counts: BTreeMap<u16, usize>,
 }
 
 impl FileInfo {
@@ -32,7 +40,12 @@ impl FileInfo {
             file_type,
             time_created,
             device,
+            message_counts: BTreeMap::new(),
         }
+    }
+
+    pub fn set_message_counts(&mut self, message_counts: BTreeMap<u16, usize>) {
+        self.message_counts = message_counts;
     }
 
     pub fn build(file_id: &mesgdef::FileId, file_path: &Path) -> Result<Self, FileInfoError> {
@@ -72,6 +85,18 @@ impl fmt::Display for FileInfo {
             "  created         {}",
             self.time_created.format("%Y-%m-%d %H:%M:%S")
         )?;
+
+        if !self.message_counts.is_empty() {
+            writeln!(f)?;
+            writeln!(f, "FIT Messages")?;
+            writeln!(f, "────────────────────────────────────────")?;
+
+            for (&num, &count) in &self.message_counts {
+                let name = MesgNum(num).to_string();
+                writeln!(f, "  {:<16} {:>8}", name, count)?;
+            }
+        }
+
         Ok(())
     }
 }

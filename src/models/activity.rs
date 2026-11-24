@@ -1,14 +1,18 @@
 use std::{
+    collections::{BTreeMap, HashMap},
     fmt::{self, Display},
     io,
     path::Path,
 };
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, Local, Utc};
 use embedded_io_adapters::std::FromStd;
 use rustyfit::{
     Decoder,
-    profile::{mesgdef, typedef},
+    profile::{
+        mesgdef,
+        typedef::{self, MesgNum},
+    },
     semconv::to_degrees,
 };
 use std::{fs::File, io::BufReader};
@@ -60,8 +64,11 @@ impl Activity {
         let mut file_info = None;
         let mut sessions = Vec::new();
         let mut laps = Vec::new();
+        let mut samples = Vec::new();
+        let mut message_counts: BTreeMap<u16, usize> = BTreeMap::new();
 
         for mesg in &fit.messages {
+            *message_counts.entry(mesg.num.0).or_default() += 1;
             match mesg.num {
                 typedef::MesgNum::FILE_ID => {
                     let file_id = mesgdef::FileId::from(mesg);
@@ -73,11 +80,15 @@ impl Activity {
                 typedef::MesgNum::LAP => {
                     laps.push(Lap::try_from(&mesgdef::Lap::from(mesg))?);
                 }
+                typedef::MesgNum::RECORD => {
+                    samples.push(Sample::try_from(&mesgdef::Record::from(mesg))?);
+                }
                 _ => {}
             }
         }
 
-        let file_info = file_info.ok_or(ActivityError::MissingField("file_id"))?;
+        let mut file_info = file_info.ok_or(ActivityError::MissingField("file_id"))?;
+        file_info.set_message_counts(message_counts);
 
         Ok(Activity {
             file: file_info,
@@ -188,6 +199,52 @@ pub struct Sample {
     temperature: Option<i8>,
 }
 
+impl TryFrom<&mesgdef::Record> for Sample {
+    type Error = ActivityError;
+
+    fn try_from(session: &mesgdef::Record) -> Result<Self, Self::Error> {
+        Ok(Sample {
+            timestamp: fit_to_utc(session.timestamp)
+                .ok_or(ActivityError::MissingField("timestamp"))?,
+            position: position(session.position_lat, session.position_long),
+            distance: session.distance_scaled(),
+            heart_rate: valid(session.heart_rate),
+            speed: session
+                .enhanced_speed_scaled()
+                .or_else(|| session.speed_scaled()),
+            altitude: session
+                .enhanced_altitude_scaled()
+                .or_else(|| session.altitude_scaled()),
+            temperature: valid(session.temperature),
+        })
+    }
+}
+
+impl Display for Sample {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.timestamp.format("%Y-%m-%d %H:%M:%S"))?;
+        if let Some(pos) = self.position {
+            write!(f, " | pos: {pos}")?;
+        }
+        if let Some(dist) = self.distance {
+            write!(f, " | dist: {dist:.1} m")?;
+        }
+        if let Some(speed) = self.speed {
+            write!(f, " | speed: {:.1} km/h", mps_to_kmh(speed))?;
+        }
+        if let Some(hr) = self.heart_rate {
+            write!(f, " | HR: {hr} bpm")?;
+        }
+        if let Some(alt) = self.altitude {
+            write!(f, " | alt: {alt:.1} m")?;
+        }
+        if let Some(temp) = self.temperature {
+            write!(f, " | temp: {temp}°C")?;
+        }
+        Ok(())
+    }
+}
+
 pub struct Summary {
     sport: typedef::Sport,
     start_time: DateTime<Utc>,
@@ -274,6 +331,12 @@ pub struct Position {
     longitude: f64,
 }
 
+impl Display for Position {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "({:.5}, {:.5})", self.latitude, self.longitude)
+    }
+}
+
 fn position(latitude: i32, longitude: i32) -> Option<Position> {
     let lat = to_degrees(latitude);
     let lon = to_degrees(longitude);
@@ -311,6 +374,10 @@ fn mps_to_kmh(v: f64) -> f64 {
 
 fn m_to_km(d: f64) -> f64 {
     d / 1000.0
+}
+
+fn fit_to_utc(ts: typedef::DateTime) -> Option<DateTime<Utc>> {
+    ts.unix_timestamp().and_then(DateTime::from_timestamp_secs)
 }
 
 fn print_laps_table(laps: &[Lap]) {
