@@ -1,17 +1,89 @@
 use std::path::Path;
 
 use chrono::Local;
+use geographiclib::Geodesic;
 
-use crate::models::activity::{self, Record};
+use crate::models::activity::{self, Position, Record};
 
 pub mod models;
 mod util;
+
+const EARTH_RADIUS_METERS: f64 = 6_371_000.0;
 
 pub fn inspect<P: AsRef<Path>>(file_path: P) -> Result<(), activity::ActivityError> {
     let activity = activity::Activity::from_file(&file_path)?;
     println!("{}", activity);
     display_records_summary(activity.records());
     Ok(())
+}
+
+pub fn distance<P: AsRef<Path>>(file_path: P) -> Result<(), activity::ActivityError> {
+    let activity = activity::Activity::from_file(&file_path)?;
+    let records = activity.records();
+
+    // calculate distances using three different methods: device-reported, geodesic, and haversine
+    let mut geodesic = 0.0;
+    let mut device_total = 0.0;
+    let mut haversine = 0.0;
+
+    for w in records.windows(2) {
+        let (a, b) = (&w[0], &w[1]);
+
+        // device delta doesn't depend on position being present
+        let device_delta = match (a.distance(), b.distance()) {
+            (Some(d1), Some(d2)) => d2 - d1,
+            _ => 0.0,
+        };
+        device_total += device_delta;
+        let stationary = device_delta == 0.0;
+
+        let (Some(p1), Some(p2)) = (a.position(), b.position()) else {
+            continue;
+        };
+
+        // exclude gaps
+        if !stationary {
+            geodesic += geodesic_distance_meters(p1, p2);
+            haversine += haversine_distance_between(p1, p2);
+        }
+    }
+
+    println!("Device (position-indep): {device_total:.1} m");
+    println!("Geodesic (position-dep): {geodesic:.1} m");
+    println!(
+        "Haversine (position-dep): {haversine:.1} m
+"
+    );
+    println!(
+        "Last record distance: {:.1} m",
+        records.last().and_then(|r| r.distance()).unwrap_or(0.0)
+    );
+    Ok(())
+}
+
+fn haversine_distance_between(pos1: Position, pos2: Position) -> f64 {
+    let (lat1_rad, lon1_rad) = pos1.radians();
+    let (lat2_rad, lon2_rad) = pos2.radians();
+
+    let dlat = lat2_rad - lat1_rad;
+    let dlon = lon2_rad - lon1_rad;
+
+    let a =
+        (dlat / 2.0).sin().powi(2) + lat1_rad.cos() * lat2_rad.cos() * (dlon / 2.0).sin().powi(2);
+    let c = 2.0 * a.sqrt().atan2((1.0 - a).sqrt());
+
+    EARTH_RADIUS_METERS * c
+}
+
+fn geodesic_distance_meters(pos1: Position, pos2: Position) -> f64 {
+    let g = Geodesic::wgs84();
+    let result = g.inverse(
+        pos1.latitude(),
+        pos1.longitude(),
+        pos2.latitude(),
+        pos2.longitude(),
+    );
+    result.1 // distance in meters
 }
 
 fn display_records_summary(records: &[Record]) {

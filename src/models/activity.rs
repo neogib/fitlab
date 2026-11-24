@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::BTreeMap,
     fmt::{self, Display},
     io,
     path::Path,
@@ -9,10 +9,7 @@ use chrono::{DateTime, Duration, Local, Utc};
 use embedded_io_adapters::std::FromStd;
 use rustyfit::{
     Decoder,
-    profile::{
-        mesgdef,
-        typedef::{self, MesgNum},
-    },
+    profile::{mesgdef, typedef},
     semconv::to_degrees,
 };
 use std::{fs::File, io::BufReader};
@@ -380,6 +377,27 @@ pub struct Position {
     longitude: f64,
 }
 
+impl Position {
+    pub fn new(latitude: f64, longitude: f64) -> Self {
+        Position {
+            latitude,
+            longitude,
+        }
+    }
+
+    pub fn latitude(&self) -> f64 {
+        self.latitude
+    }
+
+    pub fn longitude(&self) -> f64 {
+        self.longitude
+    }
+
+    pub fn radians(&self) -> (f64, f64) {
+        (self.latitude.to_radians(), self.longitude.to_radians())
+    }
+}
+
 impl Display for Position {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "({:.5}, {:.5})", self.latitude, self.longitude)
@@ -392,10 +410,7 @@ fn position(latitude: i32, longitude: i32) -> Option<Position> {
     if lat.is_none() || lon.is_none() {
         return None;
     }
-    Some(Position {
-        latitude: lat.unwrap(),
-        longitude: lon.unwrap(),
-    })
+    Some(Position::new(lat.unwrap(), lon.unwrap()))
 }
 
 fn total_value(value: u16, fractional: Option<f64>) -> Option<f64> {

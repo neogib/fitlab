@@ -85,6 +85,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "embedded-io-adapters",
+ "geographiclib",
  "rustyfit",
  "thiserror",
 ]
@@ -111,6 +112,15 @@ dependencies = [
  "futures-task",
  "pin-project-lite",
  "slab",
+]
+
+[[package]]
+name = "geographiclib"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d12c127ed5166b6abefae6b03435679faac14e30416f42b11ddea78eb05b9a2a"
+dependencies = [
+ "cc",
 ]
 
 [[package]]
