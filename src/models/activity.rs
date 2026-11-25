@@ -9,7 +9,10 @@ use chrono::{DateTime, Duration, Local, Utc};
 use embedded_io_adapters::std::FromStd;
 use rustyfit::{
     Decoder,
-    profile::{mesgdef, typedef},
+    profile::{
+        mesgdef,
+        typedef::{self},
+    },
     semconv::to_degrees,
 };
 use std::{fs::File, io::BufReader};
@@ -43,6 +46,7 @@ pub struct Activity {
     sessions: Vec<Session>,
     laps: Vec<Lap>,
     records: Vec<Record>,
+    events: Vec<mesgdef::Event>,
 }
 
 impl Activity {
@@ -63,6 +67,7 @@ impl Activity {
         let mut laps = Vec::new();
         let mut records = Vec::new();
         let mut message_counts: BTreeMap<u16, usize> = BTreeMap::new();
+        let mut events = Vec::new();
 
         for mesg in &fit.messages {
             *message_counts.entry(mesg.num.0).or_default() += 1;
@@ -80,6 +85,9 @@ impl Activity {
                 typedef::MesgNum::RECORD => {
                     records.push(Record::try_from(&mesgdef::Record::from(mesg))?);
                 }
+                typedef::MesgNum::EVENT => {
+                    events.push(mesgdef::Event::from(mesg));
+                }
                 _ => {}
             }
         }
@@ -92,11 +100,16 @@ impl Activity {
             sessions,
             laps,
             records,
+            events,
         })
     }
 
     pub fn records(&self) -> &[Record] {
         &self.records
+    }
+
+    pub fn events(&self) -> &[mesgdef::Event] {
+        &self.events
     }
 }
 
@@ -402,6 +415,50 @@ impl Display for Position {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "({:.5}, {:.5})", self.latitude, self.longitude)
     }
+}
+
+/// Time spans (in seconds) during which the activity timer was active.
+pub struct ActiveIntervals(Vec<(i64, i64)>);
+
+impl ActiveIntervals {
+    /// Builds intervals from timer start/stop events.
+    pub fn from_events(events: &[mesgdef::Event], last_record_ts: i64) -> Self {
+        let mut intervals = Vec::new();
+        let mut start: Option<i64> = None;
+
+        for e in events.iter().filter(|e| e.event == typedef::Event::TIMER) {
+            let ts = e.timestamp.unix_timestamp().unwrap_or(0);
+            if e.event_type == typedef::EventType::START {
+                start.get_or_insert(ts);
+            } else if is_stop(e.event_type)
+                && let Some(s) = start.take()
+            {
+                intervals.push((s, ts));
+            }
+        }
+        // activity ended without a final stop event
+        if let Some(s) = start {
+            intervals.push((s, last_record_ts));
+        }
+        Self(intervals)
+    }
+
+    /// True if the whole span [t1, t2] lies inside a single active interval.
+    pub fn contains_span(&self, t1: i64, t2: i64) -> bool {
+        self.0.iter().any(|&(s, e)| s <= t1 && t2 <= e)
+    }
+
+    /// Total active (timer) time in seconds.
+    pub fn total_secs(&self) -> i64 {
+        self.0.iter().map(|&(s, e)| e - s).sum()
+    }
+}
+
+fn is_stop(t: typedef::EventType) -> bool {
+    t == typedef::EventType::STOP
+        || t == typedef::EventType::STOP_ALL
+        || t == typedef::EventType::STOP_DISABLE
+        || t == typedef::EventType::STOP_DISABLE_ALL
 }
 
 fn position(latitude: i32, longitude: i32) -> Option<Position> {
