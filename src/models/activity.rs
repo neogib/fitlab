@@ -41,6 +41,7 @@ pub enum ActivityError {
     FileInfo(#[from] FileInfoError),
 }
 
+#[derive(Debug)]
 pub struct Activity {
     file: FileInfo,
     sessions: Vec<Session>,
@@ -124,6 +125,7 @@ impl fmt::Display for Activity {
     }
 }
 
+#[derive(Debug)]
 pub struct Session {
     summary: Summary,
     num_laps: Option<u16>,
@@ -186,6 +188,7 @@ impl Display for Session {
     }
 }
 
+#[derive(Debug)]
 pub struct Lap {
     summary: Summary,
     end_position: Option<Position>,
@@ -204,6 +207,7 @@ impl TryFrom<&mesgdef::Lap> for Lap {
     }
 }
 
+#[derive(Debug)]
 pub struct Record {
     timestamp: DateTime<Utc>,
 
@@ -309,6 +313,7 @@ impl Display for Record {
     }
 }
 
+#[derive(Debug)]
 pub struct Summary {
     sport: typedef::Sport,
     start_time: DateTime<Utc>,
@@ -451,6 +456,10 @@ impl ActiveIntervals {
     /// Total active (timer) time in seconds.
     pub fn total_secs(&self) -> i64 {
         self.0.iter().map(|&(s, e)| e - s).sum()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 }
 

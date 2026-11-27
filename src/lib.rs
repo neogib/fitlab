@@ -22,6 +22,7 @@ pub fn distance<P: AsRef<Path>>(file_path: P) -> Result<(), activity::ActivityEr
     let records = activity.records();
     let last_ts = records.last().map(|r| r.timestamp().timestamp()).unwrap();
     let active = ActiveIntervals::from_events(activity.events(), last_ts);
+    let use_events = !active.is_empty();
 
     // calculate distances using three different methods: device-reported, geodesic, and haversine
     let mut geodesic = 0.0;
@@ -37,13 +38,17 @@ pub fn distance<P: AsRef<Path>>(file_path: P) -> Result<(), activity::ActivityEr
             _ => 0.0,
         };
         device_total += device_delta;
+        let stationary = device_delta == 0.0;
 
         let (Some(p1), Some(p2)) = (a.position(), b.position()) else {
             continue;
         };
 
         // exclude gaps
-        if active.contains_span(a.timestamp().timestamp(), b.timestamp().timestamp()) {
+        if (use_events
+            && active.contains_span(a.timestamp().timestamp(), b.timestamp().timestamp()))
+            || (!use_events && !stationary)
+        {
             geodesic += geodesic_distance_meters(p1, p2);
             haversine += haversine_distance_between(p1, p2);
         }
