@@ -5,7 +5,10 @@ use chrono::{DateTime, Local, Utc};
 use serde::Deserialize;
 use thiserror::Error;
 
-use crate::models::activity::{ActivityError, Position};
+use crate::{
+    models::activity::{ActivityError, Position},
+    util,
+};
 
 #[derive(Debug, Error)]
 pub enum SegmentError {
@@ -36,6 +39,7 @@ pub struct CompletedSegment {
     pub start: DateTime<Utc>,
     pub time: chrono::Duration,
     pub avg_speed: f64,
+    pub distance: f64,
     pub avg_heart_rate: Option<u8>,
     pub max_heart_rate: Option<u8>,
 }
@@ -44,13 +48,14 @@ impl fmt::Display for CompletedSegment {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "{}: {} (time: {}, avg speed: {:.2} m/s, avg HR: {:.1?}, max HR: {:.1?})",
+            "{}: {} (time: {}, avg speed: {:.2} km/h, distance: {:.3} km, avg HR: {}, max HR: {})",
             self.name,
-            self.start.with_timezone(&Local),
-            self.time,
-            self.avg_speed,
-            self.avg_heart_rate,
-            self.max_heart_rate
+            self.start.with_timezone(&Local).format("%Y-%m-%d %H:%M:%S"),
+            util::format_duration(self.time),
+            util::mps_to_kmh(self.avg_speed),
+            util::m_to_km(self.distance),
+            self.avg_heart_rate.unwrap_or(0),
+            self.max_heart_rate.unwrap_or(0)
         )
     }
 }

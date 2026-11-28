@@ -47,6 +47,7 @@ pub fn find_segment(segment: &SegmentDef, records: &[activity::Record]) -> Vec<C
                     start: start.timestamp(),
                     time,
                     avg_speed,
+                    distance: distance_from_start,
                     avg_heart_rate,
                     max_heart_rate,
                 });
