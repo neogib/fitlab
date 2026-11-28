@@ -9,7 +9,7 @@ fn main() -> Result<()> {
         "inspect" => fitlab::inspect(config.file_path)?,
         "distance" => fitlab::distance(config.file_path)?,
         "segment" => {
-            let config_path = "sgments.toml";
+            let config_path = "segments.toml";
             fitlab::segment(config.file_path, config_path)?;
         }
 

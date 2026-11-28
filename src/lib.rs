@@ -3,9 +3,11 @@ use std::path::Path;
 use chrono::Local;
 
 use crate::{
-    models::activity::{self, ActiveIntervals, Record},
-    segments::config::{self, SegmentError},
-    util::{geodesic_distance_meters, haversine_distance_between},
+    models::{
+        activity::{self, ActiveIntervals, Record},
+        segments::SegmentError,
+    },
+    segments::config::{self},
 };
 
 pub mod models;
@@ -25,11 +27,18 @@ pub fn segment<P: AsRef<Path>, Q: AsRef<Path>>(
 ) -> Result<(), SegmentError> {
     let activity = activity::Activity::from_file(&file_path)?;
     let config = config::load_config(&config_path)?;
-    // let segments = segments::segment_activity(&activity, &config);
-    // println!("Segments ({})", segments.len());
-    // for segment in segments {
-    //     println!("{}", segment);
-    // }
+    let mut counter = 1;
+
+    println!("Segments:");
+    for segment_definition in &config.segments {
+        let segments = segments::find_segment(segment_definition, activity.records());
+        for segment in &segments {
+            println!("{counter} {}", segment);
+            counter += 1;
+        }
+        counter += segments.len();
+    }
+
     Ok(())
 }
 
@@ -65,8 +74,8 @@ pub fn distance<P: AsRef<Path>>(file_path: P) -> Result<(), activity::ActivityEr
             && active.contains_span(a.timestamp().timestamp(), b.timestamp().timestamp()))
             || (!use_events && !stationary)
         {
-            geodesic += geodesic_distance_meters(p1, p2);
-            haversine += haversine_distance_between(p1, p2);
+            geodesic += util::geodesic_distance_meters(&p1, &p2);
+            haversine += util::haversine_distance_between(&p1, &p2);
         }
     }
 

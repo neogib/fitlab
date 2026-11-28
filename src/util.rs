@@ -26,7 +26,7 @@ pub fn valid<T: Invalid>(value: T) -> Option<T> {
     (!value.is_invalid()).then_some(value)
 }
 
-pub fn haversine_distance_between(pos1: Position, pos2: Position) -> f64 {
+pub fn haversine_distance_between(pos1: &Position, pos2: &Position) -> f64 {
     let (lat1_rad, lon1_rad) = pos1.radians();
     let (lat2_rad, lon2_rad) = pos2.radians();
 
@@ -40,7 +40,7 @@ pub fn haversine_distance_between(pos1: Position, pos2: Position) -> f64 {
     EARTH_RADIUS_METERS * c
 }
 
-pub fn geodesic_distance_meters(pos1: Position, pos2: Position) -> f64 {
+pub fn geodesic_distance_meters(pos1: &Position, pos2: &Position) -> f64 {
     let g = Geodesic::wgs84();
     let result = g.inverse(
         pos1.latitude(),

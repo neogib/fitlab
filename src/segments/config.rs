@@ -1,33 +1,8 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Deserialize;
-use thiserror::Error;
 
-use crate::models::activity::{ActivityError, Position};
-
-#[derive(Debug, Error)]
-pub enum SegmentError {
-    #[error("cannot read {path}")]
-    Io {
-        path: PathBuf,
-        source: std::io::Error,
-    },
-    #[error("invalid TOML in {path}")]
-    Toml {
-        path: PathBuf,
-        source: toml::de::Error,
-    },
-    #[error(transparent)]
-    Activity(#[from] ActivityError),
-}
-
-#[derive(Debug, Deserialize)]
-pub struct SegmentDef {
-    pub name: String,
-    pub start: Position,
-    pub end: Position,
-    pub radius_m: f64,
-}
+use crate::models::segments::{SegmentDef, SegmentError};
 
 #[derive(Debug, Deserialize)]
 pub struct Config {
