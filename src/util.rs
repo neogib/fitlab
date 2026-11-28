@@ -1,6 +1,8 @@
+use chrono::Utc;
 use geographiclib::Geodesic;
+use rustyfit::profile::typedef;
 
-use crate::models::activity::Position;
+use crate::models::activity::{ActivityError, Position};
 
 const EARTH_RADIUS_METERS: f64 = 6_371_000.0;
 
@@ -49,4 +51,37 @@ pub fn geodesic_distance_meters(pos1: &Position, pos2: &Position) -> f64 {
         pos2.longitude(),
     );
     result.1 // distance in meters
+}
+
+pub fn total_value(value: u16, fractional: Option<f64>) -> Option<f64> {
+    (value != u16::MAX).then_some(f64::from(value) + fractional.unwrap_or(0.0))
+}
+
+pub fn format_duration(duration: chrono::Duration) -> String {
+    let seconds = duration.num_seconds();
+    format!(
+        "{}:{:02}:{:02}",
+        seconds / 3600,
+        (seconds / 60) % 60,
+        seconds % 60
+    )
+}
+
+pub fn format_lap_duration(duration: chrono::Duration) -> String {
+    let seconds = duration.num_seconds();
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+pub fn mps_to_kmh(v: f64) -> f64 {
+    v * 3.6
+}
+
+pub fn m_to_km(d: f64) -> f64 {
+    d / 1000.0
+}
+
+pub fn fit_to_utc(ts: typedef::DateTime) -> Result<chrono::DateTime<Utc>, ActivityError> {
+    ts.unix_timestamp()
+        .and_then(chrono::DateTime::from_timestamp_secs)
+        .ok_or(ActivityError::MissingField("timestamp"))
 }

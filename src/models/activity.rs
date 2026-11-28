@@ -21,7 +21,7 @@ use thiserror::Error;
 
 use crate::{
     models::file_info::{FileInfo, FileInfoError},
-    util::valid,
+    util::{self, valid},
 };
 
 #[derive(Error, Debug)]
@@ -159,19 +159,27 @@ impl Display for Session {
         writeln!(
             f,
             "  elapsed time    {}",
-            format_duration(self.summary.elapsed_time)
+            util::format_duration(self.summary.elapsed_time)
         )?;
         if let Some(timer_time) = self.summary.timer_time {
-            writeln!(f, "  timer time      {}", format_duration(timer_time))?;
+            writeln!(f, "  timer time      {}", util::format_duration(timer_time))?;
         }
         if let Some(distance) = self.summary.distance {
-            writeln!(f, "  distance        {:.2} km", m_to_km(distance))?;
+            writeln!(f, "  distance        {:.2} km", util::m_to_km(distance))?;
         }
         if let Some(avg_speed) = self.summary.avg_speed {
-            writeln!(f, "  avg speed       {:.1} km/h", mps_to_kmh(avg_speed))?;
+            writeln!(
+                f,
+                "  avg speed       {:.1} km/h",
+                util::mps_to_kmh(avg_speed)
+            )?;
         }
         if let Some(max_speed) = self.summary.max_speed {
-            writeln!(f, "  max speed       {:.1} km/h", mps_to_kmh(max_speed))?;
+            writeln!(
+                f,
+                "  max speed       {:.1} km/h",
+                util::mps_to_kmh(max_speed)
+            )?;
         }
         if let Some(avg_hr) = self.summary.avg_heart_rate {
             writeln!(f, "  avg HR          {avg_hr} bpm")?;
@@ -266,7 +274,7 @@ impl TryFrom<&mesgdef::Record> for Record {
 
     fn try_from(session: &mesgdef::Record) -> Result<Self, Self::Error> {
         Ok(Record {
-            timestamp: fit_to_utc(session.timestamp)?,
+            timestamp: util::fit_to_utc(session.timestamp)?,
             position: position(session.position_lat, session.position_long),
             distance: session.distance_scaled(),
             heart_rate: valid(session.heart_rate),
@@ -293,7 +301,7 @@ impl Display for Record {
             write!(f, " | dist: {dist:.1} m")?;
         }
         if let Some(speed) = self.speed {
-            write!(f, " | speed: {:.1} km/h", mps_to_kmh(speed))?;
+            write!(f, " | speed: {:.1} km/h", util::mps_to_kmh(speed))?;
         }
         if let Some(hr) = self.heart_rate {
             write!(f, " | HR: {hr} bpm")?;
@@ -346,7 +354,7 @@ macro_rules! impl_summary_try_from {
                 type Error = ActivityError;
 
                 fn try_from(source: &$t) -> Result<Self, Self::Error> {
-                    let start_time = fit_to_utc(source.start_time)?;
+                    let start_time = util::fit_to_utc(source.start_time)?;
                     let elapsed_time = Duration::seconds(
                         source
                             .total_elapsed_time_scaled()
@@ -365,11 +373,11 @@ macro_rules! impl_summary_try_from {
                         avg_heart_rate: valid(source.avg_heart_rate),
                         max_heart_rate: valid(source.max_heart_rate),
                         min_heart_rate: valid(source.min_heart_rate),
-                        ascent: total_value(
+                        ascent: util::total_value(
                             source.total_ascent,
                             source.total_fractional_ascent_scaled(),
                         ),
-                        descent: total_value(
+                        descent: util::total_value(
                             source.total_descent,
                             source.total_fractional_descent_scaled(),
                         ),
@@ -477,39 +485,6 @@ fn position(latitude: i32, longitude: i32) -> Option<Position> {
     Some(Position::new(lat.unwrap(), lon.unwrap()))
 }
 
-fn total_value(value: u16, fractional: Option<f64>) -> Option<f64> {
-    (value != u16::MAX).then_some(f64::from(value) + fractional.unwrap_or(0.0))
-}
-
-fn format_duration(duration: Duration) -> String {
-    let seconds = duration.num_seconds();
-    format!(
-        "{}:{:02}:{:02}",
-        seconds / 3600,
-        (seconds / 60) % 60,
-        seconds % 60
-    )
-}
-
-fn format_lap_duration(duration: Duration) -> String {
-    let seconds = duration.num_seconds();
-    format!("{}:{:02}", seconds / 60, seconds % 60)
-}
-
-fn mps_to_kmh(v: f64) -> f64 {
-    v * 3.6
-}
-
-fn m_to_km(d: f64) -> f64 {
-    d / 1000.0
-}
-
-fn fit_to_utc(ts: typedef::DateTime) -> Result<DateTime<Utc>, ActivityError> {
-    ts.unix_timestamp()
-        .and_then(DateTime::from_timestamp_secs)
-        .ok_or(ActivityError::MissingField("timestamp"))
-}
-
 fn print_laps_table(laps: &[Lap]) {
     if laps.is_empty() {
         return;
@@ -525,13 +500,13 @@ fn print_laps_table(laps: &[Lap]) {
 
     for (i, lap) in laps.iter().enumerate() {
         let summary = &lap.summary;
-        let dur = format_lap_duration(summary.elapsed_time);
+        let dur = util::format_lap_duration(summary.elapsed_time);
         let dist = summary
             .distance
-            .map_or("-".into(), |v| format!("{:.2} km", m_to_km(v)));
+            .map_or("-".into(), |v| format!("{:.2} km", util::m_to_km(v)));
         let spd = summary
             .avg_speed
-            .map(mps_to_kmh)
+            .map(util::mps_to_kmh)
             .map_or("-".into(), |v| format!("{v:.1} km/h"));
         let avg_hr = summary.avg_heart_rate.map_or("-".into(), |v| v.to_string());
         let max_hr = summary.max_heart_rate.map_or("-".into(), |v| v.to_string());
