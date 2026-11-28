@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+anyhow = "1.0.105"
 chrono = "0.4.45"
 embedded-io-adapters = { version = "0.7.0", features = ["std"] }
 geographiclib = "0.1.0"

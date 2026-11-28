@@ -1,18 +1,15 @@
-use std::{error::Error, process};
+use anyhow::{Result, ensure};
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
 
-    let config = Config::build(&args).unwrap_or_else(|err| {
-        eprintln!("Problem parsing arguments: {}", err);
-        process::exit(1);
-    });
+    let config = Config::build(&args)?;
 
     match config.command.as_str() {
         "inspect" => fitlab::inspect(config.file_path)?,
         "distance" => fitlab::distance(config.file_path)?,
         "segment" => {
-            let config_path = "segments.toml";
+            let config_path = "sgments.toml";
             fitlab::segment(config.file_path, config_path)?;
         }
 
@@ -29,12 +26,15 @@ struct Config {
 }
 
 impl Config {
-    fn build(args: &[String]) -> Result<Config, &'static str> {
-        if args.len() < 3 {
-            return Err("not enough arguments");
-        }
-        let command = args[1].clone();
-        let file_path = args[2].clone();
-        Ok(Config { command, file_path })
+    fn build(args: &[String]) -> Result<Config> {
+        ensure!(
+            args.len() >= 3,
+            "not enough arguments, expected at least 2, got {}",
+            args.len().saturating_sub(1)
+        );
+        Ok(Config {
+            command: args[1].clone(),
+            file_path: args[2].clone(),
+        })
     }
 }

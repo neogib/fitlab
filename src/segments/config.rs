@@ -7,16 +7,14 @@ use crate::models::activity::{ActivityError, Position};
 
 #[derive(Debug, Error)]
 pub enum SegmentError {
-    #[error("cannot read {path}: {source}")]
+    #[error("cannot read {path}")]
     Io {
         path: PathBuf,
-        #[source]
         source: std::io::Error,
     },
-    #[error("invalid TOML in {path}: {source}")]
+    #[error("invalid TOML in {path}")]
     Toml {
         path: PathBuf,
-        #[source]
         source: toml::de::Error,
     },
     #[error(transparent)]

@@ -4,7 +4,7 @@ use chrono::Local;
 
 use crate::{
     models::activity::{self, ActiveIntervals, Record},
-    segments::config::SegmentError,
+    segments::config::{self, SegmentError},
     util::{geodesic_distance_meters, haversine_distance_between},
 };
 
@@ -24,7 +24,7 @@ pub fn segment<P: AsRef<Path>, Q: AsRef<Path>>(
     config_path: Q,
 ) -> Result<(), SegmentError> {
     let activity = activity::Activity::from_file(&file_path)?;
-    let config = segments::config::load_config(&config_path)?;
+    let config = config::load_config(&config_path)?;
     // let segments = segments::segment_activity(&activity, &config);
     // println!("Segments ({})", segments.len());
     // for segment in segments {
