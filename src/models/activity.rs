@@ -392,34 +392,31 @@ impl_summary_try_from!(mesgdef::Session, mesgdef::Lap);
 
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Position {
-    latitude: f64,
-    longitude: f64,
+    lat: f64,
+    lon: f64,
 }
 
 impl Position {
-    pub fn new(latitude: f64, longitude: f64) -> Self {
-        Position {
-            latitude,
-            longitude,
-        }
+    pub fn new(lat: f64, lon: f64) -> Self {
+        Position { lat, lon }
     }
 
     pub fn latitude(&self) -> f64 {
-        self.latitude
+        self.lat
     }
 
     pub fn longitude(&self) -> f64 {
-        self.longitude
+        self.lon
     }
 
     pub fn radians(&self) -> (f64, f64) {
-        (self.latitude.to_radians(), self.longitude.to_radians())
+        (self.lat.to_radians(), self.lon.to_radians())
     }
 }
 
 impl Display for Position {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "({:.5}, {:.5})", self.latitude, self.longitude)
+        write!(f, "({:.5}, {:.5})", self.lat, self.lon)
     }
 }
 
