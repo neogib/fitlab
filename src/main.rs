@@ -1,6 +1,6 @@
 use std::{error::Error, process};
 
-use fitlab::inspect;
+use fitlab::{distance, inspect};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().collect();
@@ -12,7 +12,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     match config.command.as_str() {
         "inspect" => inspect(config.file_path)?,
-        "distance" => fitlab::distance(config.file_path)?,
+        "distance" => distance(config.file_path)?,
 
         _ => {
             println!("Unknown command: {}", config.command);

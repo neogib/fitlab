@@ -28,16 +28,16 @@ pub enum ActivityError {
     #[error("missing or invalid required field: {0}")]
     MissingField(&'static str),
 
-    #[error("I/O error: {0}")]
+    #[error("I/O error")]
     Io(#[from] std::io::Error),
 
-    #[error("FIT decoding error: {0}")]
+    #[error("FIT decoding error")]
     FitDecoding(#[from] rustyfit::DecoderError<io::Error>),
 
     #[error("Empty FIT file")]
     EmptyFitFile,
 
-    #[error("file info error: {0}")]
+    #[error("file info error")]
     FileInfo(#[from] FileInfoError),
 }
 
