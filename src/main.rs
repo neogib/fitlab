@@ -1,7 +1,5 @@
 use std::{error::Error, process};
 
-use fitlab::{distance, inspect};
-
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().collect();
 
@@ -11,8 +9,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     });
 
     match config.command.as_str() {
-        "inspect" => inspect(config.file_path)?,
-        "distance" => distance(config.file_path)?,
+        "inspect" => fitlab::inspect(config.file_path)?,
+        "distance" => fitlab::distance(config.file_path)?,
+        "segment" => {
+            let config_path = "segments.toml";
+            fitlab::segment(config.file_path, config_path)?;
+        }
 
         _ => {
             println!("Unknown command: {}", config.command);

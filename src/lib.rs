@@ -1,19 +1,35 @@
 use std::path::Path;
 
 use chrono::Local;
-use geographiclib::Geodesic;
 
-use crate::models::activity::{self, ActiveIntervals, Position, Record};
+use crate::{
+    models::activity::{self, ActiveIntervals, Record},
+    segments::config::SegmentError,
+    util::{geodesic_distance_meters, haversine_distance_between},
+};
 
 pub mod models;
+pub mod segments;
 mod util;
-
-const EARTH_RADIUS_METERS: f64 = 6_371_000.0;
 
 pub fn inspect<P: AsRef<Path>>(file_path: P) -> Result<(), activity::ActivityError> {
     let activity = activity::Activity::from_file(&file_path)?;
     println!("{}", activity);
     display_records_summary(activity.records());
+    Ok(())
+}
+
+pub fn segment<P: AsRef<Path>, Q: AsRef<Path>>(
+    file_path: P,
+    config_path: Q,
+) -> Result<(), SegmentError> {
+    let activity = activity::Activity::from_file(&file_path)?;
+    let config = segments::config::load_config(&config_path)?;
+    // let segments = segments::segment_activity(&activity, &config);
+    // println!("Segments ({})", segments.len());
+    // for segment in segments {
+    //     println!("{}", segment);
+    // }
     Ok(())
 }
 
@@ -65,31 +81,6 @@ pub fn distance<P: AsRef<Path>>(file_path: P) -> Result<(), activity::ActivityEr
         records.last().and_then(|r| r.distance()).unwrap_or(0.0)
     );
     Ok(())
-}
-
-fn haversine_distance_between(pos1: Position, pos2: Position) -> f64 {
-    let (lat1_rad, lon1_rad) = pos1.radians();
-    let (lat2_rad, lon2_rad) = pos2.radians();
-
-    let dlat = lat2_rad - lat1_rad;
-    let dlon = lon2_rad - lon1_rad;
-
-    let a =
-        (dlat / 2.0).sin().powi(2) + lat1_rad.cos() * lat2_rad.cos() * (dlon / 2.0).sin().powi(2);
-    let c = 2.0 * a.sqrt().atan2((1.0 - a).sqrt());
-
-    EARTH_RADIUS_METERS * c
-}
-
-fn geodesic_distance_meters(pos1: Position, pos2: Position) -> f64 {
-    let g = Geodesic::wgs84();
-    let result = g.inverse(
-        pos1.latitude(),
-        pos1.longitude(),
-        pos2.latitude(),
-        pos2.longitude(),
-    );
-    result.1 // distance in meters
 }
 
 fn display_records_summary(records: &[Record]) {

@@ -8,4 +8,6 @@ chrono = "0.4.45"
 embedded-io-adapters = { version = "0.7.0", features = ["std"] }
 geographiclib = "0.1.0"
 rustyfit = "0.11.1"
+serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.21"
+toml = "1.2.3"

@@ -15,6 +15,7 @@ use rustyfit::{
     },
     semconv::to_degrees,
 };
+use serde::Deserialize;
 use std::{fs::File, io::BufReader};
 use thiserror::Error;
 
@@ -389,7 +390,7 @@ macro_rules! impl_summary_try_from {
 
 impl_summary_try_from!(mesgdef::Session, mesgdef::Lap);
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Position {
     latitude: f64,
     longitude: f64,
